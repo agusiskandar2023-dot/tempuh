@@ -1,5 +1,5 @@
 import { WEEKLY_TARGET_KM } from '../config.js';
-import { signIn, signUp, signOut, currentUser, api, ApiError } from './neon.js';
+import { signIn, signUp, signOut, currentUser, api, ApiError, requestPasswordReset, resetPassword } from './neon.js';
 import { FitError } from './fit.js';
 import { parseTrackBytes, readZip, sniff } from './tracks.js';
 import { renderTraining } from './training.js';
@@ -45,16 +45,35 @@ function friendlyError(e) {
 
 /* ===================== Auth ===================== */
 let registering = false;
-function setAuthMode(reg) {
-  registering = reg;
-  $('#auth-title').textContent = reg ? 'Buat akun' : 'Masuk';
-  $('#auth-lead').textContent = reg ? 'Satu akun untuk web dan aplikasi Tempuh di HP.' : 'Lihat dashboard dan riwayat aktivitas Anda.';
-  $('#auth-submit').textContent = reg ? 'Daftar' : 'Masuk';
-  $('#switch-text').textContent = reg ? 'Sudah punya akun?' : 'Belum punya akun?';
-  $('#auth-switch').textContent = reg ? 'Masuk' : 'Daftar';
-  $('#name-field').hidden = !reg;
-  $('#auth-pass').autocomplete = reg ? 'new-password' : 'current-password';
+let authMode = 'login'; // login | register | forgot | reset
+let resetToken = null;
+const RESET_URL = 'https://agusiskandar2023-dot.github.io/tempuh/';
+
+function setAuthMode(mode) {
+  if (mode === true) mode = 'register';
+  if (mode === false) mode = 'login';
+  authMode = mode;
+  registering = mode === 'register';
+  const T = {
+    login: ['Masuk', 'Lihat dashboard dan riwayat aktivitas Anda.', 'Masuk'],
+    register: ['Buat akun', 'Satu akun untuk web dan aplikasi Tempuh di HP.', 'Daftar'],
+    forgot: ['Lupa kata sandi', 'Masukkan email akun Anda. Kami kirim tautan untuk membuat kata sandi baru.', 'Kirim tautan'],
+    reset: ['Kata sandi baru', 'Buat kata sandi baru untuk akun Tempuh Anda (minimal 8 karakter).', 'Simpan kata sandi'],
+  }[mode];
+  $('#auth-title').textContent = T[0];
+  $('#auth-lead').textContent = T[1];
+  $('#auth-submit').textContent = T[2];
+  $('#switch-text').textContent = mode === 'register' ? 'Sudah punya akun?' : mode === 'login' ? 'Belum punya akun?' : 'Ingat kata sandi?';
+  $('#auth-switch').textContent = mode === 'login' ? 'Daftar' : 'Masuk';
+  $('#name-field').hidden = mode !== 'register';
+  $('#email-field').hidden = mode === 'reset';
+  $('#pass-field').hidden = mode === 'forgot';
+  $('#pass2-field').hidden = mode !== 'reset';
+  $('#forgot-row').hidden = mode !== 'login';
+  $('#pass-label').textContent = mode === 'reset' ? 'Kata sandi baru' : 'Kata sandi';
+  $('#auth-pass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('#auth-msg').hidden = true;
+  $('#auth-ok').hidden = true;
 }
 
 async function onAuthSubmit(ev) {
@@ -63,25 +82,59 @@ async function onAuthSubmit(ev) {
   const pass = $('#auth-pass').value;
   const name = $('#auth-name').value.trim() || email.split('@')[0];
   const msg = $('#auth-msg');
-  if (!email || pass.length < 8) {
-    msg.textContent = 'Isi email dan kata sandi (minimal 8 karakter).';
-    msg.hidden = false;
-    return;
+  const ok = $('#auth-ok');
+  const fail = (t) => { msg.textContent = t; msg.hidden = false; };
+  msg.hidden = true;
+  ok.hidden = true;
+  if (authMode === 'forgot') {
+    if (!email) return fail('Isi email akun Anda.');
+  } else if (authMode === 'reset') {
+    if (pass.length < 8) return fail('Kata sandi baru minimal 8 karakter.');
+    if (pass !== $('#auth-pass2').value) return fail('Kedua kata sandi tidak sama.');
+  } else if (!email || pass.length < 8) {
+    return fail('Isi email dan kata sandi (minimal 8 karakter).');
   }
   const btn = $('#auth-submit');
   btn.disabled = true;
-  msg.hidden = true;
   try {
+    if (authMode === 'forgot') {
+      await requestPasswordReset(email, RESET_URL);
+      ok.textContent = `Jika ${email} terdaftar, tautan untuk membuat kata sandi baru sudah dikirim. Cek kotak masuk (dan folder spam), lalu buka tautannya.`;
+      ok.hidden = false;
+      return;
+    }
+    if (authMode === 'reset') {
+      await resetPassword(resetToken, pass);
+      resetToken = null;
+      history.replaceState(null, '', location.pathname + '#/dashboard');
+      setAuthMode('login');
+      $('#auth-pass').value = '';
+      $('#auth-pass2').value = '';
+      ok.textContent = 'Kata sandi baru tersimpan. Silakan masuk dengan kata sandi baru.';
+      ok.hidden = false;
+      return;
+    }
     const user = registering ? await signUp(name, email, pass) : await signIn(email, pass);
     state.user = user || (await currentUser());
     if (!state.user) throw new Error('Login berhasil, tetapi sesi tidak tersimpan. Izinkan cookie untuk situs ini lalu coba lagi.');
     await enterApp();
   } catch (e) {
-    msg.textContent = friendlyError(e);
-    msg.hidden = false;
+    if (authMode === 'reset' && e instanceof ApiError && (e.status === 400 || e.status === 401)) {
+      fail('Tautan reset sudah kedaluwarsa atau sudah dipakai. Minta tautan baru lewat "Lupa kata sandi?".');
+    } else {
+      fail(friendlyError(e));
+    }
   } finally {
     btn.disabled = false;
   }
+}
+
+/** Token reset dari tautan email (?token=... atau di dalam hash). */
+function readResetToken() {
+  const q = new URLSearchParams(location.search);
+  const h = new URLSearchParams(location.hash.split('?')[1] || '');
+  const err = q.get('error') || h.get('error');
+  return { token: q.get('token') || h.get('token'), error: err };
 }
 
 async function ensureProfile() {
@@ -1016,7 +1069,28 @@ async function saveAll() {
 /* ===================== Boot ===================== */
 async function boot() {
   $('#auth-form').addEventListener('submit', onAuthSubmit);
-  $('#auth-switch').addEventListener('click', () => setAuthMode(!registering));
+  $('#auth-switch').addEventListener('click', () => setAuthMode(authMode === 'login' ? 'register' : 'login'));
+  $('#forgot-link').addEventListener('click', () => {
+    const email = $('#auth-email').value;
+    setAuthMode('forgot');
+    $('#auth-email').value = email;
+    $('#auth-email').focus();
+  });
+  const rt = readResetToken();
+  if (rt.token || rt.error) {
+    $('#loading').hidden = true;
+    $('#auth').hidden = false;
+    if (rt.token) {
+      resetToken = rt.token;
+      setAuthMode('reset');
+      $('#auth-pass').focus();
+    } else {
+      setAuthMode('forgot');
+      $('#auth-msg').textContent = 'Tautan reset tidak berlaku atau sudah kedaluwarsa. Minta tautan baru di bawah.';
+      $('#auth-msg').hidden = false;
+    }
+    return;
+  }
   $('#toggle-pass').addEventListener('click', () => {
     const input = $('#auth-pass');
     const show = input.type === 'password';

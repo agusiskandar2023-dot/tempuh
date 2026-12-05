@@ -79,6 +79,24 @@ export async function signUp(name, email, password) {
   return data?.user ?? null;
 }
 
+/** Kirim email berisi tautan untuk membuat kata sandi baru. */
+export async function requestPasswordReset(email, redirectTo) {
+  try {
+    return await authFetch('/request-password-reset', { method: 'POST', body: { email, redirectTo } });
+  } catch (e) {
+    // Versi Better Auth lama memakai nama endpoint lain.
+    if (e instanceof ApiError && e.status === 404) {
+      return authFetch('/forget-password', { method: 'POST', body: { email, redirectTo } });
+    }
+    throw e;
+  }
+}
+
+/** Simpan kata sandi baru memakai token dari tautan email. */
+export async function resetPassword(token, newPassword) {
+  return authFetch('/reset-password', { method: 'POST', body: { token, newPassword } });
+}
+
 export async function signOut() {
   try { await authFetch('/sign-out', { method: 'POST', body: {} }); } catch (_) {}
   store(SESSION_KEY, null);

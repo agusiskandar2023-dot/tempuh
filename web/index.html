@@ -32,12 +32,12 @@
         <label for="auth-name">Nama</label>
         <input id="auth-name" name="name" autocomplete="name">
       </div>
-      <div class="field">
+      <div class="field" id="email-field">
         <label for="auth-email">Email</label>
         <input id="auth-email" name="email" type="email" autocomplete="email" required>
       </div>
-      <div class="field">
-        <label for="auth-pass">Kata sandi</label>
+      <div class="field" id="pass-field">
+        <label for="auth-pass" id="pass-label">Kata sandi</label>
         <div class="pass-wrap">
           <input id="auth-pass" name="password" type="password" autocomplete="current-password" minlength="8" required>
           <button type="button" class="eye" id="toggle-pass" aria-label="Tampilkan kata sandi" aria-pressed="false">
@@ -45,8 +45,14 @@
           </button>
         </div>
       </div>
+      <div class="field" id="pass2-field" hidden>
+        <label for="auth-pass2">Ulangi kata sandi baru</label>
+        <input id="auth-pass2" name="password2" type="password" autocomplete="new-password" minlength="8">
+      </div>
+      <p class="forgot" id="forgot-row"><button type="button" id="forgot-link">Lupa kata sandi?</button></p>
       <button class="btn btn-primary btn-block" type="submit" id="auth-submit">Masuk</button>
     </form>
+    <p class="msg ok" id="auth-ok" hidden></p>
     <p class="switch"><span id="switch-text">Belum punya akun?</span> <button type="button" id="auth-switch">Daftar</button></p>
   </div>
   <p class="credit">Created by KangAIs</p>

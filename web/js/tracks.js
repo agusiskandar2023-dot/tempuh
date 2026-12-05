@@ -1,6 +1,6 @@
 // Impor GPX, TCX, dan ZIP (ekspor Strava / Garmin) di browser.
 // Hasil berbentuk sama dengan parseFit() agar alur simpan bisa dipakai ulang.
-import { parseFit, FitError } from './fit.js';
+import { parseFit, FitError } from './fit.js?v=20261205';
 
 const GAP_SECONDS = 60; // jeda lebih lama dari ini dianggap pause
 

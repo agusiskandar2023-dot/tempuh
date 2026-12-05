@@ -1,12 +1,12 @@
 import { WEEKLY_TARGET_KM } from '../config.js';
-import { signIn, signUp, signOut, currentUser, api, ApiError, requestPasswordReset, resetPassword } from './neon.js';
-import { FitError } from './fit.js';
-import { parseTrackBytes, readZip, sniff } from './tracks.js';
-import { renderTraining } from './training.js';
+import { signIn, signUp, signOut, currentUser, api, ApiError, requestPasswordReset, resetPassword } from './neon.js?v=20261205';
+import { FitError } from './fit.js?v=20261205';
+import { parseTrackBytes, readZip, sniff } from './tracks.js?v=20261205';
+import { renderTraining } from './training.js?v=20261205';
 import {
   SPORTS, fmtKm, fmtDuration, fmtPace, perf, computeSplits, routeDistance,
   elevationGain, estimateCalories, computeMaxSpeed, fmtKmh,
-} from './metrics.js';
+} from './metrics.js?v=20261205';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
